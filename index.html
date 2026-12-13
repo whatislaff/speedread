@@ -42,7 +42,11 @@ h1{font-size:22px;margin:0 0 4px}
 .sbar b{font-variant-numeric:tabular-nums}
 #grid{display:grid;gap:6px;max-width:560px;margin:0 auto;position:relative}
 .cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;position:relative}
-.cell.bad{border-color:var(--bad);background:rgba(248,113,113,.18)}
+.cell.bad{border-color:var(--bad);background:rgba(248,113,113,.35);box-shadow:0 0 0 2px var(--bad)}
+#sMiss{height:30px;line-height:30px;text-align:center;font-weight:700;color:var(--bad);opacity:0;transition:opacity .15s}
+#sMiss.on{opacity:1}
+#grid.shake{animation:shake .3s}
+@keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
 .cell.hint{border-color:var(--ac)}
 .cell .dot{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--ac)}
 #sres{text-align:center;margin-top:12px;font-size:16px;min-height:24px}
@@ -116,13 +120,16 @@ h1{font-size:22px;margin:0 0 4px}
       <label>Порядок
         <select id="sOrd"><option value="asc">1 → N</option><option value="desc">N → 1</option></select></label>
       <label class="chk"><input type="checkbox" id="sHint">Подсвечивать следующее</label>
+      <label class="chk"><input type="checkbox" id="sSnd">Звук при промахе</label>
       <label class="chk"><input type="checkbox" id="sHard">Хардмод: числа перемешиваются после каждого клика</label>
     </div>
     <div class="sbar">
       <span>Найти: <b id="sNext">–</b></span>
       <span>Время: <b id="sTime">0.0</b> c</span>
+      <span>Ошибок: <b id="sErrN">0</b></span>
       <span>Рекорд: <b id="sBest">–</b></span>
     </div>
+    <div id="sMiss" role="alert"></div>
     <div id="grid"></div>
     <div id="sres"></div>
   </section>
@@ -217,7 +224,7 @@ function showBest(){const b=getBest();$("#sBest").textContent=b?(+b).toFixed(1)+
 function startSchulte(){
   clearInterval(sTick);
   const n=+$("#sN").value; sMax=n*n; sOrd=$("#sOrd").value; sDone=false;
-  sNext=sOrd==="asc"?1:sMax; sErr=0;
+  sNext=sOrd==="asc"?1:sMax; sErr=0; $("#sErrN").textContent="0"; $("#sMiss").classList.remove("on");
   const nums=shuffle(Array.from({length:sMax},(_,i)=>i+1));
   const g=$("#grid"); g.style.minHeight=g.offsetHeight+"px";
   const fs=Math.round(Math.min(560,g.clientWidth||560)/n*0.42);
@@ -233,6 +240,19 @@ function startSchulte(){
   requestAnimationFrame(()=>{g.style.minHeight="";});
   sT0=performance.now(); $("#sTime").textContent="0.0";
   sTick=setInterval(()=>{$("#sTime").textContent=((performance.now()-sT0)/1000).toFixed(1);},100);
+}
+let missT=null, actx=null;
+function missFx(c){
+  sErr++; $("#sErrN").textContent=sErr;
+  const m=$("#sMiss"); m.textContent=`Промах! Нажато ${c.dataset.v}, нужно ${sNext}`; m.classList.add("on");
+  clearTimeout(missT); missT=setTimeout(()=>m.classList.remove("on"),1300);
+  c.classList.add("bad"); setTimeout(()=>c.classList.remove("bad"),500);
+  const g=$("#grid"); g.classList.remove("shake"); void g.offsetWidth; g.classList.add("shake");
+  if($("#sSnd").checked){try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(),v=actx.createGain(); o.type="square"; o.frequency.value=160; v.gain.value=0.08;
+    o.connect(v); v.connect(actx.destination); o.start(); o.stop(actx.currentTime+0.18);
+  }catch(e){}}
 }
 function shuffleCells(){
   const cs=[...$("#grid").children], vals=shuffle(cs.map(c=>+c.dataset.v));
@@ -255,7 +275,7 @@ function clickCell(c){
       addEntry({id:"s"+Date.now(),ts:Date.now(),type:"Таблица Шульте",cfg:`${$("#sN").value}×${$("#sN").value}`+(sOrd==="desc"?", N→1":"")+(isHard()?", хард":""),result:t.toFixed(1)+" c"+(sErr?`, ошибок ${sErr}`:""),secs:+t.toFixed(1),errors:sErr});
       $("#sres").textContent=msg; showBest(); $("#sNext").textContent="–";
     } else { if(isHard())shuffleCells(); markHint(); }
-  } else { sErr++; c.classList.add("bad"); setTimeout(()=>c.classList.remove("bad"),250); if(isHard())shuffleCells(); markHint(); }
+  } else { missFx(c); if(isHard())shuffleCells(); markHint(); }
 }
 $("#sGo").onclick=startSchulte;
 ["sN","sOrd","sHard"].forEach(i=>$("#"+i).onchange=startSchulte);
