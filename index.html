@@ -189,8 +189,9 @@ function startSchulte(){
   const n=+$("#sN").value; sMax=n*n; sOrd=$("#sOrd").value; sDone=false;
   sNext=sOrd==="asc"?1:sMax;
   const nums=shuffle(Array.from({length:sMax},(_,i)=>i+1));
-  const g=$("#grid"); g.innerHTML=""; g.style.gridTemplateColumns=`repeat(${n},1fr)`;
+  const g=$("#grid"); g.style.minHeight=g.offsetHeight+"px";
   const fs=Math.round(Math.min(560,g.clientWidth||560)/n*0.42);
+  g.innerHTML=""; g.style.gridTemplateColumns=`repeat(${n},1fr)`;
   nums.forEach((v,idx)=>{
     const c=document.createElement("div"); c.className="cell"; c.textContent=v; c.dataset.v=v; c.style.fontSize=fs+"px";
     c.onclick=()=>clickCell(c); g.appendChild(c);
@@ -199,6 +200,7 @@ function startSchulte(){
     const mid=g.children[(sMax-1)/2]; const d=document.createElement("i"); d.className="dot"; d.style.bottom="6px"; mid.appendChild(d);
   }
   $("#sres").textContent=""; showBest(); markHint();
+  requestAnimationFrame(()=>{g.style.minHeight="";});
   sT0=performance.now(); $("#sTime").textContent="0.0";
   sTick=setInterval(()=>{$("#sTime").textContent=((performance.now()-sT0)/1000).toFixed(1);},100);
 }
