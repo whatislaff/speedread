@@ -80,11 +80,11 @@ h1{font-size:22px;margin:0 0 4px}
 
   <div class="layout">
   <aside class="log panel">
-    <h2>Последние тренировки</h2>
+    <h2 id="logTitle">Последние тренировки</h2>
     <div class="last" id="lastT">Пока пусто</div>
     <div class="prof"><select id="prof" title="Профиль"></select><button class="sm" id="profNew" title="Новый профиль">+ Профиль</button></div>
     <div class="tw"><table><thead><tr><th>Дата, время</th><th>Тренажёр</th><th>Результат</th></tr></thead><tbody id="logBody"></tbody></table></div>
-    <div class="exp"><button class="sm" id="expCsv">Скачать CSV / Excel</button><button class="sm" id="logClr">Очистить</button></div>
+    <div class="exp"><button class="sm" id="expCsv">CSV / Excel: этот тренажёр</button><button class="sm" id="expAll">CSV: все</button><button class="sm" id="logClr">Очистить</button></div>
     <div class="note">Статистика хранится в этом браузере и привязана к выбранному профилю.</div>
   </aside>
   <div class="main">
@@ -116,6 +116,7 @@ h1{font-size:22px;margin:0 0 4px}
       <label>Порядок
         <select id="sOrd"><option value="asc">1 → N</option><option value="desc">N → 1</option></select></label>
       <label class="chk"><input type="checkbox" id="sHint">Подсвечивать следующее</label>
+      <label class="chk"><input type="checkbox" id="sHard">Хардмод: числа перемешиваются после каждого клика</label>
     </div>
     <div class="sbar">
       <span>Найти: <b id="sNext">–</b></span>
@@ -141,6 +142,7 @@ function route(){
   const t=location.hash==="#schulte"?"schulte":"pyramids";
   document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
   $("#s-pyramids").hidden=t!=="pyramids"; $("#s-schulte").hidden=t!=="schulte"; $("#pGo").hidden=t!=="pyramids"; $("#sGo").hidden=t!=="schulte";
+  renderLog();
   if(t==="pyramids")buildPyr(); else { if(!$("#grid").children.length)startSchulte(); }
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{location.hash=b.dataset.t==="schulte"?"schulte":"pyramids";});
@@ -207,7 +209,8 @@ document.addEventListener("keydown",e=>{
 
 // ---------- таблицы Шульте ----------
 let sNext=1,sMax=25,sOrd="asc",sT0=0,sTick=null,sDone=true,sErr=0;
-const bestKey=()=>`schulte-best-${$("#sN").value}-${$("#sOrd").value}`;
+const isHard=()=>$("#sHard").checked;
+const bestKey=()=>`schulte-best-${$("#sN").value}-${$("#sOrd").value}${isHard()?"-hard":""}`;
 function getBest(){try{return localStorage.getItem(bestKey());}catch(e){return null;}}
 function setBest(v){try{localStorage.setItem(bestKey(),v);}catch(e){}}
 function showBest(){const b=getBest();$("#sBest").textContent=b?(+b).toFixed(1)+" c":"–";}
@@ -231,13 +234,17 @@ function startSchulte(){
   sT0=performance.now(); $("#sTime").textContent="0.0";
   sTick=setInterval(()=>{$("#sTime").textContent=((performance.now()-sT0)/1000).toFixed(1);},100);
 }
+function shuffleCells(){
+  const cs=[...$("#grid").children], vals=shuffle(cs.map(c=>+c.dataset.v));
+  cs.forEach((c,i)=>{c.dataset.v=vals[i]; c.firstChild.nodeValue=vals[i];});
+}
 function markHint(){
   $("#sNext").textContent=sNext;
   document.querySelectorAll(".cell.hint").forEach(c=>c.classList.remove("hint"));
   if($("#sHint").checked){const c=[...$("#grid").children].find(x=>+x.dataset.v===sNext);if(c)c.classList.add("hint");}
 }
 function clickCell(c){
-  if(sDone||c.classList.contains("done"))return;
+  { const v=+c.dataset.v; if(sDone||(sOrd==="asc"?v<sNext:v>sNext))return; }
   if(+c.dataset.v===sNext){
     c.classList.add("done"); sNext+=sOrd==="asc"?1:-1;
     if(sNext>sMax||sNext<1){
@@ -245,13 +252,13 @@ function clickCell(c){
       const t=(performance.now()-sT0)/1000; $("#sTime").textContent=t.toFixed(1);
       const b=getBest(); let msg=`Готово: ${t.toFixed(1)} c`;
       if(!b||t<+b){setBest(t);msg+=b?" (новый рекорд!)":" (первый результат)";}
-      addEntry({id:"s"+Date.now(),ts:Date.now(),type:"Таблица Шульте",result:t.toFixed(1)+" c"+(sErr?`, ошибок ${sErr}`:""),params:`${$("#sN").value}×${$("#sN").value}, ${sOrd==="asc"?"1→N":"N→1"}`,secs:+t.toFixed(1),errors:sErr});
+      addEntry({id:"s"+Date.now(),ts:Date.now(),type:"Таблица Шульте",cfg:`${$("#sN").value}×${$("#sN").value}`+(sOrd==="desc"?", N→1":"")+(isHard()?", хард":""),result:t.toFixed(1)+" c"+(sErr?`, ошибок ${sErr}`:""),secs:+t.toFixed(1),errors:sErr});
       $("#sres").textContent=msg; showBest(); $("#sNext").textContent="–";
-    } else markHint();
-  } else { sErr++; c.classList.add("bad"); setTimeout(()=>c.classList.remove("bad"),250); }
+    } else { if(isHard())shuffleCells(); markHint(); }
+  } else { sErr++; c.classList.add("bad"); setTimeout(()=>c.classList.remove("bad"),250); if(isHard())shuffleCells(); markHint(); }
 }
 $("#sGo").onclick=startSchulte;
-["sN","sOrd"].forEach(i=>$("#"+i).onchange=startSchulte);
+["sN","sOrd","sHard"].forEach(i=>$("#"+i).onchange=startSchulte);
 $("#sHint").onchange=markHint;
 
 // ---------- журнал тренировок и профили ----------
@@ -271,10 +278,13 @@ function relDay(ts){
   const days=Math.round((b-a)/864e5), t=d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
   return days===0?`сегодня в ${t}`:days===1?`вчера в ${t}`:`${days} дн. назад (${fmtDT(ts)})`;
 }
+const curTr=()=>location.hash==="#schulte"?"Таблица Шульте":"Пирамиды";
+const cfgOf=e=>e.cfg||(e.type==="Пирамиды"?(e.params||"").split(";")[0]:(e.params||""));
 function renderLog(){
-  const a=loadLog().sort((x,y)=>y.ts-x.ts), tb=$("#logBody"); tb.innerHTML="";
+  const a=loadLog().filter(e=>e.type===curTr()).sort((x,y)=>y.ts-x.ts), tb=$("#logBody"); tb.innerHTML="";
+  $("#logTitle").textContent="Тренировки: "+(curTr()==="Пирамиды"?"пирамиды":"таблица Шульте");
   if(!a.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=3;td.className="empty";td.textContent="Тренировок пока нет";tr.appendChild(td);tb.appendChild(tr);}
-  a.slice(0,60).forEach(e=>{const tr=document.createElement("tr");[fmtDT(e.ts),e.type,e.result].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});if(e.params)tr.title=e.params;tb.appendChild(tr);});
+  a.slice(0,60).forEach(e=>{const tr=document.createElement("tr");[fmtDT(e.ts),cfgOf(e),e.result].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});tb.appendChild(tr);});
   $("#lastT").textContent=a.length?"Последняя тренировка: "+relDay(a[0].ts):"Пока пусто";
 }
 function renderProf(){
@@ -288,15 +298,18 @@ $("#profNew").onclick=()=>{
   cur=n; lsSet("sr-cur",cur); psess=null; renderProf(); renderLog(); showBest();
 };
 $("#logClr").onclick=()=>{if(confirm(`Очистить журнал профиля «${cur}»?`)){saveLog([]);psess=null;renderLog();}};
-$("#expCsv").onclick=()=>{
-  const a=loadLog().sort((x,y)=>x.ts-y.ts), q=v=>'"'+String(v??"").replace(/"/g,'""')+'"', pad=n=>String(n).padStart(2,"0");
-  const rows=[["Дата","Время","Тренажёр","Результат","Параметры","Секунды"]];
-  a.forEach(e=>{const d=new Date(e.ts);rows.push([`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,`${pad(d.getHours())}:${pad(d.getMinutes())}`,e.type,e.result,e.params||"",e.secs??""]);});
+function exportCsv(only){
+  const a=loadLog().filter(e=>!only||e.type===only).sort((x,y)=>x.ts-y.ts), q=v=>'"'+String(v??"").replace(/"/g,'""')+'"', pad=n=>String(n).padStart(2,"0");
+  const rows=[["Дата","Время","Тренажёр","Настройки","Результат","Секунды","Ошибки"]];
+  a.forEach(e=>{const d=new Date(e.ts);rows.push([`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,`${pad(d.getHours())}:${pad(d.getMinutes())}`,e.type,cfgOf(e),e.result,e.secs??"",e.errors??""]);});
   const csv="\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-  const l=document.createElement("a"),t=new Date();l.href=url;l.download=`speedread-${cur}-${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}.csv`;
+  const l=document.createElement("a"),t=new Date(),tag=only?(only==="Пирамиды"?"piramidy":"shulte"):"all";
+  l.href=url;l.download=`speedread-${tag}-${cur}-${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}.csv`;
   document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-};
+}
+$("#expCsv").onclick=()=>exportCsv(curTr());
+$("#expAll").onclick=()=>exportCsv(null);
 // пирамиды: одна запись на сессию (пауза больше 3 минут начинает новую)
 let psess=null;
 const KIND={syl:"слоги",word:"слова",mix:"слоги и слова",let:"буквы",num:"числа"};
@@ -306,7 +319,7 @@ function genPyr(){
   if(!psess||now-psess.last>180000)psess={id:"p"+now,ts:now,last:now,n:0,rows:0,kinds:new Set()};
   psess.n++; psess.rows+=made; psess.last=now; psess.kinds.add(KIND[$("#pKind").value]);
   const secs=Math.round((psess.last-psess.ts)/1000);
-  addEntry({id:psess.id,ts:psess.ts,type:"Пирамиды",result:`${psess.n} шт.`+(secs>=60?`, ${Math.round(secs/60)} мин`:""),params:`${[...psess.kinds].join(", ")}; всего рядов: ${psess.rows}`,secs});
+  addEntry({id:psess.id,ts:psess.ts,type:"Пирамиды",cfg:[...psess.kinds].join(", "),result:`${psess.n} шт.`+(secs>=60?`, ${Math.round(secs/60)} мин`:""),rows:psess.rows,secs});
 }
 // тема: авто (по системе) -> запоминаем выбор
 const mq=window.matchMedia("(prefers-color-scheme:light)");
