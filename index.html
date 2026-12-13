@@ -88,7 +88,7 @@ h1{font-size:22px;margin:0 0 4px}
     <div class="last" id="lastT">Пока пусто</div>
     <div class="prof"><select id="prof" title="Профиль"></select><button class="sm" id="profNew" title="Новый профиль">+ Профиль</button></div>
     <div class="tw"><table><thead><tr><th>Дата, время</th><th>Тренажёр</th><th>Результат</th></tr></thead><tbody id="logBody"></tbody></table></div>
-    <div class="exp"><button class="sm" id="expCsv">CSV / Excel: этот тренажёр</button><button class="sm" id="expAll">CSV: все</button><button class="sm" id="logClr">Очистить</button></div>
+    <div class="exp"><button class="sm" id="expX">Excel (.xlsx): все листы</button><button class="sm" id="expCsv">CSV: этот тренажёр</button><button class="sm" id="logClr">Очистить</button></div>
     <div class="note">Статистика хранится в этом браузере и привязана к выбранному профилю.</div>
   </aside>
   <div class="main">
@@ -113,7 +113,7 @@ h1{font-size:22px;margin:0 0 4px}
   </section>
 
   <section id="s-schulte" class="panel" hidden>
-    <div class="hint">Смотри на центр таблицы и находи числа по порядку, не двигая глаза по ячейкам. Таблица большая, поэтому остальное видишь периферией. Клик по числу: верно, если оно следующее.</div>
+    <div class="hint">Смотри на центр таблицы и находи числа по порядку, не двигая глаза по ячейкам. Таблица большая, поэтому остальное видишь периферией. При промахе числа перемешиваются, а в хардмоде ещё и после каждого верного клика.</div>
     <div class="ctl">
       <label>Размер
         <select id="sN"><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label>
@@ -138,6 +138,7 @@ h1{font-size:22px;margin:0 0 4px}
 </div>
 <div class="fab"><button class="btn" id="pGo">Сгенерировать</button><button class="btn" id="sGo" hidden>Старт</button></div>
 
+<script src="xlsx.mini.min.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const rint=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
@@ -272,10 +273,10 @@ function clickCell(c){
       const t=(performance.now()-sT0)/1000; $("#sTime").textContent=t.toFixed(1);
       const b=getBest(); let msg=`Готово: ${t.toFixed(1)} c`;
       if(!b||t<+b){setBest(t);msg+=b?" (новый рекорд!)":" (первый результат)";}
-      addEntry({id:"s"+Date.now(),ts:Date.now(),type:"Таблица Шульте",cfg:`${$("#sN").value}×${$("#sN").value}`+(sOrd==="desc"?", N→1":"")+(isHard()?", хард":""),result:t.toFixed(1)+" c"+(sErr?`, ошибок ${sErr}`:""),secs:+t.toFixed(1),errors:sErr});
+      addEntry({id:"s"+Date.now(),ts:Date.now(),type:"Таблица Шульте",mode:isHard()?"Хардмод":"Обычный",size:+$("#sN").value,order:sOrd==="asc"?"1→N":"N→1",cfg:`${$("#sN").value}×${$("#sN").value}`+(sOrd==="desc"?", N→1":"")+(isHard()?", хард":""),result:t.toFixed(1)+" c"+(sErr?`, ошибок ${sErr}`:""),secs:+t.toFixed(1),errors:sErr});
       $("#sres").textContent=msg; showBest(); $("#sNext").textContent="–";
     } else { if(isHard())shuffleCells(); markHint(); }
-  } else { missFx(c); if(isHard())shuffleCells(); markHint(); }
+  } else { missFx(c); shuffleCells(); markHint(); }
 }
 $("#sGo").onclick=startSchulte;
 ["sN","sOrd","sHard"].forEach(i=>$("#"+i).onchange=startSchulte);
@@ -320,8 +321,8 @@ $("#profNew").onclick=()=>{
 $("#logClr").onclick=()=>{if(confirm(`Очистить журнал профиля «${cur}»?`)){saveLog([]);psess=null;renderLog();}};
 function exportCsv(only){
   const a=loadLog().filter(e=>!only||e.type===only).sort((x,y)=>x.ts-y.ts), q=v=>'"'+String(v??"").replace(/"/g,'""')+'"', pad=n=>String(n).padStart(2,"0");
-  const rows=[["Дата","Время","Тренажёр","Настройки","Результат","Секунды","Ошибки"]];
-  a.forEach(e=>{const d=new Date(e.ts);rows.push([`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,`${pad(d.getHours())}:${pad(d.getMinutes())}`,e.type,cfgOf(e),e.result,e.secs??"",e.errors??""]);});
+  const rows=[["Дата","Время","Тренажёр","Режим","Настройки","Результат","Секунды","Ошибки"]];
+  a.forEach(e=>{const d=new Date(e.ts);rows.push([`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,`${pad(d.getHours())}:${pad(d.getMinutes())}`,e.type,modeOf(e),cfgOf(e),e.result,e.secs??"",e.errors??""]);});
   const csv="\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const l=document.createElement("a"),t=new Date(),tag=only?(only==="Пирамиды"?"piramidy":"shulte"):"all";
@@ -329,17 +330,51 @@ function exportCsv(only){
   document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 $("#expCsv").onclick=()=>exportCsv(curTr());
-$("#expAll").onclick=()=>exportCsv(null);
+$("#expX").onclick=exportXlsx;
+const MODES=[["Таблица Шульте","Обычный","Шульте обычный"],["Таблица Шульте","Хардмод","Шульте хардмод"],
+  ["Пирамиды","слоги","Пирамиды слоги"],["Пирамиды","слова","Пирамиды слова"],["Пирамиды","слоги и слова","Пирамиды слоги и слова"],["Пирамиды","буквы","Пирамиды буквы"],["Пирамиды","числа","Пирамиды числа"]];
+function modeOf(e){
+  if(e.mode)return e.mode;
+  return e.type==="Пирамиды"?cfgOf(e).split(", ")[0]:(cfgOf(e).includes("хард")?"Хардмод":"Обычный");
+}
+function exportXlsx(){
+  if(!window.XLSX){alert("Библиотека Excel не загрузилась. Скачай CSV.");return;}
+  const all=loadLog().sort((a,b)=>a.ts-b.ts), wb=XLSX.utils.book_new(), sheets=[], sum=[["Лист","Тренажёр","Режим","Тренировок","Итог","Последняя тренировка"]];
+  const mk=(rows,widths,stamp)=>{const ws=XLSX.utils.aoa_to_sheet(rows,{cellDates:true});ws["!cols"]=widths.map(w=>({wch:w}));
+    for(let r=1;r<rows.length;r++){const c=ws["A"+(r+1)];if(c)c.z="dd.mm.yyyy hh:mm";} return ws;};
+  MODES.forEach(([type,mode,name])=>{
+    const es=all.filter(e=>e.type===type&&modeOf(e)===mode); let rows, widths, total="";
+    if(type==="Пирамиды"){
+      rows=[["Дата и время","Содержимое","Пирамид","Рядов","Длительность, с"]];
+      es.forEach(e=>rows.push([new Date(e.ts),mode,e.n??(parseInt(e.result)||""),e.rows??"",e.secs??""]));
+      widths=[18,16,10,10,16]; total="Пирамид всего: "+es.reduce((a,e)=>a+(e.n??(parseInt(e.result)||0)),0);
+    } else {
+      rows=[["Дата и время","Размер","Порядок","Время, с","Ошибок"]]; const best={};
+      es.forEach(e=>{const sz=e.size||parseInt(cfgOf(e))||"", ord=e.order||(cfgOf(e).includes("N→1")?"N→1":"1→N");
+        rows.push([new Date(e.ts),sz,ord,e.secs??"",e.errors??""]); if(sz&&e.secs!=null&&(best[sz]==null||e.secs<best[sz]))best[sz]=e.secs;});
+      widths=[18,10,10,12,10]; total=Object.keys(best).sort((a,b)=>a-b).map(k=>`${k}×${k}: ${best[k]} c`).join("; ");
+      total=total?"Лучшее: "+total:"";
+    }
+    sheets.push([name,mk(rows,widths)]);
+    sum.push([name,type,mode,es.length,total,es.length?new Date(es[es.length-1].ts):""]);
+  });
+  const sw=XLSX.utils.aoa_to_sheet(sum,{cellDates:true}); sw["!cols"]=[{wch:24},{wch:16},{wch:16},{wch:12},{wch:44},{wch:20}];
+  for(let r=1;r<sum.length;r++){const c=sw["F"+(r+1)];if(c&&c.t==="d")c.z="dd.mm.yyyy hh:mm";}
+  XLSX.utils.book_append_sheet(wb,sw,"Сводка");
+  sheets.forEach(([n,ws])=>XLSX.utils.book_append_sheet(wb,ws,n));
+  const t=new Date(),pad=n=>String(n).padStart(2,"0");
+  XLSX.writeFile(wb,`speedread-${cur}-${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}.xlsx`);
+}
 // пирамиды: одна запись на сессию (пауза больше 3 минут начинает новую)
 let psess=null;
 const KIND={syl:"слоги",word:"слова",mix:"слоги и слова",let:"буквы",num:"числа"};
 function genPyr(){
   buildPyr();
-  const now=Date.now(), made=$("#pyr").children.length;
-  if(!psess||now-psess.last>180000)psess={id:"p"+now,ts:now,last:now,n:0,rows:0,kinds:new Set()};
-  psess.n++; psess.rows+=made; psess.last=now; psess.kinds.add(KIND[$("#pKind").value]);
+  const now=Date.now(), made=$("#pyr").children.length, kind=KIND[$("#pKind").value];
+  if(!psess||now-psess.last>180000||psess.kind!==kind)psess={id:"p"+now,ts:now,last:now,n:0,rows:0,kind};
+  psess.n++; psess.rows+=made; psess.last=now;
   const secs=Math.round((psess.last-psess.ts)/1000);
-  addEntry({id:psess.id,ts:psess.ts,type:"Пирамиды",cfg:[...psess.kinds].join(", "),result:`${psess.n} шт.`+(secs>=60?`, ${Math.round(secs/60)} мин`:""),rows:psess.rows,secs});
+  addEntry({id:psess.id,ts:psess.ts,type:"Пирамиды",mode:kind,cfg:kind,result:`${psess.n} шт.`+(secs>=60?`, ${Math.round(secs/60)} мин`:""),n:psess.n,rows:psess.rows,secs});
 }
 // тема: авто (по системе) -> запоминаем выбор
 const mq=window.matchMedia("(prefers-color-scheme:light)");
