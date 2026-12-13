@@ -14,7 +14,7 @@
 .theme{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-.wrap{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 16px 60px}
 h1{font-size:22px;margin:0 0 4px}
 .sub{color:var(--mut);margin:0 0 16px;font-size:14px}
 .tabs{display:flex;gap:8px;margin-bottom:16px}
@@ -50,6 +50,21 @@ h1{font-size:22px;margin:0 0 4px}
 .fab .btn{padding:16px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35);border-radius:12px}
 .fab .btn[hidden]{display:none}
 @media (max-width:760px){.fab{top:auto;bottom:max(14px,env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}.wrap{padding-bottom:90px}}
+.layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:16px;align-items:start}
+.log{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:14px}
+.log h2{font-size:15px;margin:0 0 4px}
+.log .last{font-size:13px;color:var(--mut);margin-bottom:10px}
+.prof{display:flex;gap:6px;margin-bottom:10px}
+.prof select{flex:1;min-width:0;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px}
+.sm{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
+.tw{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.tw table{width:100%;border-collapse:collapse;font-size:12.5px}
+.tw th{position:sticky;top:0;background:var(--panel);text-align:left;color:var(--mut);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+.tw td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.tw td:first-child{white-space:nowrap;color:var(--mut)}
+.tw .empty{padding:14px 8px;color:var(--mut);text-align:center}
+.exp{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+@media (max-width:900px){.layout{grid-template-columns:1fr}.log{position:static;max-height:none;order:2}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -63,6 +78,16 @@ h1{font-size:22px;margin:0 0 4px}
     <button class="tab" data-t="schulte">Таблицы Шульте</button>
   </div>
 
+  <div class="layout">
+  <aside class="log panel">
+    <h2>Последние тренировки</h2>
+    <div class="last" id="lastT">Пока пусто</div>
+    <div class="prof"><select id="prof" title="Профиль"></select><button class="sm" id="profNew" title="Новый профиль">+ Профиль</button></div>
+    <div class="tw"><table><thead><tr><th>Дата, время</th><th>Тренажёр</th><th>Результат</th></tr></thead><tbody id="logBody"></tbody></table></div>
+    <div class="exp"><button class="sm" id="expCsv">Скачать CSV / Excel</button><button class="sm" id="logClr">Очистить</button></div>
+    <div class="note">Статистика хранится в этом браузере и привязана к выбранному профилю.</div>
+  </aside>
+  <div class="main">
   <section id="s-pyramids" class="panel">
     <div class="hint">Смотри только на «*» в центре и не води глазами. Читай пары слева и справа «краем глаза». Чем ниже ряд, тем дальше разъезжаются половины. Пробел или Enter: новая пирамида.</div>
     <div class="ctl">
@@ -100,6 +125,8 @@ h1{font-size:22px;margin:0 0 4px}
     <div id="grid"></div>
     <div id="sres"></div>
   </section>
+  </div>
+  </div>
 </div>
 <div class="fab"><button class="btn" id="pGo">Сгенерировать</button><button class="btn" id="sGo" hidden>Старт</button></div>
 
@@ -166,7 +193,7 @@ function buildPyr(){
     next(); pTimer=setInterval(next,Math.max(300,+$("#pInt").value*1000));
   }
 }
-$("#pGo").onclick=buildPyr;
+$("#pGo").onclick=genPyr;
 ["pKind","pRows","pCol","pFade","pMode"].forEach(i=>$("#"+i).onchange=buildPyr);
 $("#pG0").oninput=e=>{$("#pG0V").textContent=e.target.value;buildPyr();};
 $("#pGs").oninput=e=>{$("#pGsV").textContent=e.target.value;buildPyr();};
@@ -175,11 +202,11 @@ window.addEventListener("resize",()=>{ if(!$("#s-pyramids").hidden&&$("#pMode").
 document.addEventListener("keydown",e=>{
   if($("#s-pyramids").hidden)return;
   if(/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName))return;
-  if(e.key===" "||e.key==="Enter"){e.preventDefault();buildPyr();}
+  if(e.key===" "||e.key==="Enter"){e.preventDefault();genPyr();}
 });
 
 // ---------- таблицы Шульте ----------
-let sNext=1,sMax=25,sOrd="asc",sT0=0,sTick=null,sDone=true;
+let sNext=1,sMax=25,sOrd="asc",sT0=0,sTick=null,sDone=true,sErr=0;
 const bestKey=()=>`schulte-best-${$("#sN").value}-${$("#sOrd").value}`;
 function getBest(){try{return localStorage.getItem(bestKey());}catch(e){return null;}}
 function setBest(v){try{localStorage.setItem(bestKey(),v);}catch(e){}}
@@ -187,7 +214,7 @@ function showBest(){const b=getBest();$("#sBest").textContent=b?(+b).toFixed(1)+
 function startSchulte(){
   clearInterval(sTick);
   const n=+$("#sN").value; sMax=n*n; sOrd=$("#sOrd").value; sDone=false;
-  sNext=sOrd==="asc"?1:sMax;
+  sNext=sOrd==="asc"?1:sMax; sErr=0;
   const nums=shuffle(Array.from({length:sMax},(_,i)=>i+1));
   const g=$("#grid"); g.style.minHeight=g.offsetHeight+"px";
   const fs=Math.round(Math.min(560,g.clientWidth||560)/n*0.42);
@@ -218,14 +245,69 @@ function clickCell(c){
       const t=(performance.now()-sT0)/1000; $("#sTime").textContent=t.toFixed(1);
       const b=getBest(); let msg=`Готово: ${t.toFixed(1)} c`;
       if(!b||t<+b){setBest(t);msg+=b?" (новый рекорд!)":" (первый результат)";}
+      addEntry({id:"s"+Date.now(),ts:Date.now(),type:"Таблица Шульте",result:t.toFixed(1)+" c"+(sErr?`, ошибок ${sErr}`:""),params:`${$("#sN").value}×${$("#sN").value}, ${sOrd==="asc"?"1→N":"N→1"}`,secs:+t.toFixed(1),errors:sErr});
       $("#sres").textContent=msg; showBest(); $("#sNext").textContent="–";
     } else markHint();
-  } else { c.classList.add("bad"); setTimeout(()=>c.classList.remove("bad"),250); }
+  } else { sErr++; c.classList.add("bad"); setTimeout(()=>c.classList.remove("bad"),250); }
 }
 $("#sGo").onclick=startSchulte;
 ["sN","sOrd"].forEach(i=>$("#"+i).onchange=startSchulte);
 $("#sHint").onchange=markHint;
 
+// ---------- журнал тренировок и профили ----------
+const mem={};
+const lsGet=k=>{try{return localStorage.getItem(k);}catch(e){return mem[k]??null;}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){mem[k]=v;}};
+let profiles=[]; try{profiles=JSON.parse(lsGet("sr-profiles")||"[]");}catch(e){}
+if(!profiles.length)profiles=["Я"];
+let cur=lsGet("sr-cur"); if(!profiles.includes(cur))cur=profiles[0];
+const logKey=()=>"sr-log-v1-"+cur;
+function loadLog(){try{return JSON.parse(lsGet(logKey())||"[]");}catch(e){return [];}}
+function saveLog(a){lsSet(logKey(),JSON.stringify(a));}
+function addEntry(e){const a=loadLog();const i=a.findIndex(x=>x.id===e.id);if(i>=0)a[i]=e;else a.push(e);saveLog(a);renderLog();}
+const fmtDT=ts=>new Date(ts).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+function relDay(ts){
+  const d=new Date(ts),n=new Date();const a=new Date(d.getFullYear(),d.getMonth(),d.getDate()),b=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+  const days=Math.round((b-a)/864e5), t=d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
+  return days===0?`сегодня в ${t}`:days===1?`вчера в ${t}`:`${days} дн. назад (${fmtDT(ts)})`;
+}
+function renderLog(){
+  const a=loadLog().sort((x,y)=>y.ts-x.ts), tb=$("#logBody"); tb.innerHTML="";
+  if(!a.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=3;td.className="empty";td.textContent="Тренировок пока нет";tr.appendChild(td);tb.appendChild(tr);}
+  a.slice(0,60).forEach(e=>{const tr=document.createElement("tr");[fmtDT(e.ts),e.type,e.result].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});if(e.params)tr.title=e.params;tb.appendChild(tr);});
+  $("#lastT").textContent=a.length?"Последняя тренировка: "+relDay(a[0].ts):"Пока пусто";
+}
+function renderProf(){
+  const sel=$("#prof"); sel.innerHTML="";
+  profiles.forEach(n=>{const o=document.createElement("option");o.value=n;o.textContent=n;if(n===cur)o.selected=true;sel.appendChild(o);});
+}
+$("#prof").onchange=e=>{cur=e.target.value;lsSet("sr-cur",cur);psess=null;renderLog();showBest();};
+$("#profNew").onclick=()=>{
+  const n=(prompt("Имя нового профиля")||"").trim().slice(0,30);
+  if(!n)return; if(!profiles.includes(n)){profiles.push(n);lsSet("sr-profiles",JSON.stringify(profiles));}
+  cur=n; lsSet("sr-cur",cur); psess=null; renderProf(); renderLog(); showBest();
+};
+$("#logClr").onclick=()=>{if(confirm(`Очистить журнал профиля «${cur}»?`)){saveLog([]);psess=null;renderLog();}};
+$("#expCsv").onclick=()=>{
+  const a=loadLog().sort((x,y)=>x.ts-y.ts), q=v=>'"'+String(v??"").replace(/"/g,'""')+'"', pad=n=>String(n).padStart(2,"0");
+  const rows=[["Дата","Время","Тренажёр","Результат","Параметры","Секунды"]];
+  a.forEach(e=>{const d=new Date(e.ts);rows.push([`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,`${pad(d.getHours())}:${pad(d.getMinutes())}`,e.type,e.result,e.params||"",e.secs??""]);});
+  const csv="\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const l=document.createElement("a"),t=new Date();l.href=url;l.download=`speedread-${cur}-${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}.csv`;
+  document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+// пирамиды: одна запись на сессию (пауза больше 3 минут начинает новую)
+let psess=null;
+const KIND={syl:"слоги",word:"слова",mix:"слоги и слова",let:"буквы",num:"числа"};
+function genPyr(){
+  buildPyr();
+  const now=Date.now(), made=$("#pyr").children.length;
+  if(!psess||now-psess.last>180000)psess={id:"p"+now,ts:now,last:now,n:0,rows:0,kinds:new Set()};
+  psess.n++; psess.rows+=made; psess.last=now; psess.kinds.add(KIND[$("#pKind").value]);
+  const secs=Math.round((psess.last-psess.ts)/1000);
+  addEntry({id:psess.id,ts:psess.ts,type:"Пирамиды",result:`${psess.n} шт.`+(secs>=60?`, ${Math.round(secs/60)} мин`:""),params:`${[...psess.kinds].join(", ")}; всего рядов: ${psess.rows}`,secs});
+}
 // тема: авто (по системе) -> запоминаем выбор
 const mq=window.matchMedia("(prefers-color-scheme:light)");
 const effTheme=()=>document.documentElement.dataset.theme||(mq.matches?"light":"dark");
@@ -235,6 +317,7 @@ $("#theme").onclick=()=>{const n=effTheme()==="dark"?"light":"dark";document.doc
 mq.addEventListener&&mq.addEventListener("change",paintTheme);
 paintTheme();
 document.querySelectorAll(".fab .btn").forEach(b=>b.addEventListener("mouseup",()=>b.blur()));
+renderProf(); renderLog();
 route();
 </script>
 </body>
