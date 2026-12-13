@@ -53,6 +53,7 @@ h1{font-size:22px;margin:0 0 4px}
 .fab{position:fixed;right:max(14px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:5}
 .fab .btn{padding:16px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35);border-radius:12px}
 .fab .btn[hidden]{display:none}
+@media (min-width:761px) and (max-width:1500px){.wrap{padding-right:170px}}
 @media (max-width:760px){.fab{top:auto;bottom:max(14px,env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}.wrap{padding-bottom:90px}}
 .layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:16px;align-items:start}
 .log{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:14px}
@@ -67,6 +68,9 @@ h1{font-size:22px;margin:0 0 4px}
 .tw td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .tw td:first-child{white-space:nowrap;color:var(--mut)}
 .tw .empty{padding:14px 8px;color:var(--mut);text-align:center}
+.streak{margin-top:12px;padding:12px 14px;border-radius:12px;text-align:center;font-size:20px;font-weight:800;color:#fff;background:linear-gradient(135deg,#ff8a00,#ff3d00);box-shadow:0 4px 16px rgba(255,90,0,.35)}
+.streak small{display:block;font-size:12px;font-weight:600;opacity:.92;margin-top:2px}
+.streak.zero{background:linear-gradient(135deg,#8b9bab,#5d6b78);box-shadow:none}
 .exp{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 @media (max-width:900px){.layout{grid-template-columns:1fr}.log{position:static;max-height:none;order:2}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -88,6 +92,7 @@ h1{font-size:22px;margin:0 0 4px}
     <div class="last" id="lastT">Пока пусто</div>
     <div class="prof"><select id="prof" title="Профиль"></select><button class="sm" id="profNew" title="Новый профиль">+ Профиль</button></div>
     <div class="tw"><table><thead><tr><th>Дата, время</th><th>Тренажёр</th><th>Результат</th></tr></thead><tbody id="logBody"></tbody></table></div>
+    <div class="streak" id="streak"></div>
     <div class="exp"><button class="sm" id="expX">Excel (.xlsx): все листы</button><button class="sm" id="expCsv">CSV: этот тренажёр</button><button class="sm" id="logClr">Очистить</button></div>
     <div class="note">Статистика хранится в этом браузере и привязана к выбранному профилю.</div>
   </aside>
@@ -306,7 +311,17 @@ function renderLog(){
   $("#logTitle").textContent="Тренировки: "+(curTr()==="Пирамиды"?"пирамиды":"таблица Шульте");
   if(!a.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=3;td.className="empty";td.textContent="Тренировок пока нет";tr.appendChild(td);tb.appendChild(tr);}
   a.slice(0,60).forEach(e=>{const tr=document.createElement("tr");[fmtDT(e.ts),cfgOf(e),e.result].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});tb.appendChild(tr);});
+  renderStreak();
   $("#lastT").textContent=a.length?"Последняя тренировка: "+relDay(a[0].ts):"Пока пусто";
+}
+function plural(n,a,b,c){const m=n%100,k=n%10;return m>10&&m<15?c:k===1?a:k>=2&&k<=4?b:c;}
+function renderStreak(){
+  const key=d=>`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const days=new Set(loadLog().map(e=>key(new Date(e.ts))));
+  const d=new Date(); let today=days.has(key(d)); if(!today)d.setDate(d.getDate()-1);
+  let n=0; while(days.has(key(d))){n++;d.setDate(d.getDate()-1);}
+  const el=$("#streak"); el.classList.toggle("zero",n===0);
+  el.innerHTML=`🔥 Стрик: ${n} ${plural(n,"день","дня","дней")}`+(n===0?"<small>Потренируйся сегодня, чтобы начать</small>":(today?"":"<small>Потренируйся сегодня, чтобы не сгорел</small>"));
 }
 function renderProf(){
   const sel=$("#prof"); sel.innerHTML="";
