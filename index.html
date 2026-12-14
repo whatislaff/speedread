@@ -10,6 +10,11 @@
 @media (prefers-color-scheme:light){:root:not([data-theme]){--bg:#f4f6f8;--panel:#fff;--line:#d5dce3;--tx:#18222c;--mut:#5d6b78;--ac:#0d9488;--ok:#16a34a;--bad:#dc2626}}
 :root[data-theme=light]{--bg:#f4f6f8;--panel:#fff;--line:#d5dce3;--tx:#18222c;--mut:#5d6b78;--ac:#0d9488;--ok:#16a34a;--bad:#dc2626}
 :root[data-theme=dark]{--bg:#0f1419;--panel:#171e26;--line:#2a3541;--tx:#e6edf3;--mut:#8b9bab;--ac:#4fd1c5;--ok:#4ade80;--bad:#f87171}
+.tools{display:flex;gap:8px;align-items:center}
+.tg{display:inline-flex;align-items:center;gap:7px;background:#229ed9;color:#fff;border-radius:10px;padding:7px 12px;font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
+.tg:hover{filter:brightness(1.08)}
+.tg svg{width:18px;height:18px;fill:currentColor}
+@media (max-width:520px){.tg span{display:none}.tg{padding:8px 10px}}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .theme{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
 *{box-sizing:border-box}
@@ -80,7 +85,10 @@ h1{font-size:22px;margin:0 0 4px}
 <div class="wrap">
   <div class="top"><div><h1>Тренажёр периферийного зрения</h1>
   <p class="sub">Пирамиды и таблицы Шульте. Бесплатно, без регистрации.</p></div>
-  <button class="theme" id="theme" title="Сменить тему"></button></div>
+  <div class="tools">
+    <a class="tg" href="https://t.me/papaCarlo_mode" target="_blank" rel="noopener" title="Написать автору в Telegram" aria-label="Написать автору в Telegram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 3.3 2.9 10.5c-.9.4-.9 1.1-.2 1.3l4.7 1.5 1.8 5.6c.2.6.4.8.9.8s.7-.2 1-.5l2.3-2.2 4.7 3.5c.9.5 1.5.2 1.7-.8l3.1-14.6c.3-1.3-.5-1.8-1.4-1.5Zm-3.4 3.9-8.6 7.8-.3 3.4-1.4-4.5 10.3-6.5c.5-.3.9-.1.5.2Z"/></svg><span>Написать автору</span></a>
+    <button class="theme" id="theme" title="Сменить тему"></button>
+  </div></div>
   <div class="tabs">
     <button class="tab on" data-t="pyramids">Пирамиды</button>
     <button class="tab" data-t="schulte">Таблицы Шульте</button>
